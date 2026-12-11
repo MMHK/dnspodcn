@@ -51,6 +51,19 @@ xcaddy build v2.11.9 \
 pwsh -File scripts/check-caddy-compat.ps1
 ```
 
+## 版本線
+
+| Tag | Caddy | libdns | 用途 |
+|---|---|---|---|
+| `v1.1.0` | `v2.8.0`–`v2.9.1` | v0.2.2（legacy） | 舊 Caddy |
+| `v1.2.0` | `v2.10.2`–`v2.11.9` | v1.1.1 | 新 Caddy（建議） |
+
+Legacy `v1.1.0` 已用 xcaddy + Docker 實測 Caddy `v2.8.0`、`v2.8.4`、`v2.9.0`、`v2.9.1` 的 `list-modules`、Caddyfile `validate` 與 HTTP runtime。舊專案請明確指定：
+
+```shell
+go get github.com/mmhk/dnspodcn@v1.1.0
+```
+
 ## 安裝
 
 ```shell

@@ -79,6 +79,31 @@ Docker runtime 驗證（2026-12-12，`debian:bookworm-slim`）：
 
 runtime 驗證仍以 `xcaddy build` 與實際 ACME 流程為準。
 
+### 2.2 Legacy 版本線（libdns v0）
+
+升級前的版本保留在 legacy 分支，並補上合法 Go module tag：
+
+| Repo | Legacy 分支 | Tag | 內容 |
+|------|-------------|-----|------|
+| `dnspodcn` | `legacy/libdns-v0` | `v1.1.0` | libdns `v0.0.0-202005...`，Go 1.13 |
+| `caddy-dnspodcn` | `legacy/caddy-v2.8` | `v1.1.0` | Caddy `v2.8.4`、libdns `v0.2.2`、`dnspodcn v1.1.0` |
+
+Docker runtime 實測（legacy plugin）：
+
+| Caddy | 建置 | `list-modules` | Caddyfile `validate` | HTTP runtime |
+|-------|------|----------------|----------------------|--------------|
+| `v2.8.0` | ✅ | ✅ | ✅ | ✅ `200 ok` |
+| `v2.8.4` | ✅ | ✅ | ✅ | ✅ `200 ok` |
+| `v2.9.0` | ✅ | ✅ | ✅ | ✅ `200 ok` |
+| `v2.9.1` | ✅ | ✅ | ✅ | ✅ `200 ok` |
+| `v2.10.0` | ❌ | — | — | — |
+
+結論：
+
+- Legacy 支援 Caddy `v2.8.0`–`v2.9.1`。
+- Caddy `v2.10.0+` 必須使用 `v1.2.0+`。
+- Legacy 只建議 Caddyfile；舊版 JSON provisioning 不保證可用。
+
 ---
 
 ## 3. 範圍
@@ -408,6 +433,8 @@ replace github.com/mmhk/dnspodcn => ../dnspodcn
 | 13 | `xcaddy build v2.11.9` + Docker `list-modules` / `validate` / runtime 驗證 | 臨時目錄 | ✅ |
 | 14 | 發佈順序：先 tag `dnspodcn`，再更新 plugin 依賴 | GitHub / git tag | ✅ |
 | 15 | Caddy 支援版本矩陣 probe（`scripts/check-caddy-compat.ps1`） | `scripts/` | ✅ |
+| 16 | 建立 legacy 分支並補 `v1.1.0` tag | 兩邊 | ✅ |
+| 17 | Legacy xcaddy + Docker runtime 矩陣（Caddy v2.8–v2.9） | 臨時目錄 | ✅ |
 
 ---
 
