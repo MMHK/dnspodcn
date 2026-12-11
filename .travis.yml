@@ -2,9 +2,7 @@ os:
   - linux
 language: go
 go:
-  - 1.13.x
-  - 1.14.x
-  - 1.15.x
+  - 1.23.x
   - master
 env:
   GO111MODULE=on

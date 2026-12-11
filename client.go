@@ -101,25 +101,9 @@ func (c *Client) sign(action string, payload string, timestamp int64) (string, s
 }
 
 func (c *Client) newRequest(ctx context.Context, req Request) (*http.Request, error) {
-	// Convert request to map for JSON encoding
-	data := make(map[string]interface{})
-	vs, err := toValues(req)
-	if err != nil {
-		return nil, err
-	}
-	for k, v := range vs {
-		if v != "" {
-			// Try to convert to int if possible
-			if intVal, err := strconv.Atoi(v); err == nil {
-				data[k] = intVal
-			} else {
-				data[k] = v
-			}
-		}
-	}
-
-	// Encode request body as JSON
-	payloadBytes, err := json.Marshal(data)
+	// Encode request body as JSON. Marshaling the request directly keeps
+	// numeric fields such as TTL, RecordId and MX as JSON numbers.
+	payloadBytes, err := json.Marshal(req)
 	if err != nil {
 		return nil, err
 	}
@@ -169,13 +153,25 @@ func (c *Client) Do(ctx context.Context, req Request, resp Response) error {
 		return err
 	}
 
-	if err = json.Unmarshal(body, resp); err != nil {
+	// API 3.0 wraps the payload in a "Response" envelope. Fall back to the
+	// top-level body to keep compatibility with the legacy response shape.
+	var envelope struct {
+		Response json.RawMessage `json:"Response"`
+	}
+	if err = json.Unmarshal(body, &envelope); err != nil {
 		return err
 	}
-	if err = resp.Error(); err != nil {
+	payload := body
+	if len(envelope.Response) > 0 {
+		if strings.TrimSpace(string(envelope.Response)) == "null" {
+			return fmt.Errorf("empty API response")
+		}
+		payload = envelope.Response
+	}
+	if err = json.Unmarshal(payload, resp); err != nil {
 		return err
 	}
-	return nil
+	return resp.Error()
 }
 
 // CreateRecord creates a DNS record.

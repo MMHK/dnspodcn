@@ -6,6 +6,7 @@ package dnspodcn
 
 // Response codes
 const (
-	CodeSuccess   = "1"
-	CodeNoRecords = "10"
+	CodeSuccess        = "1"
+	CodeNoRecords      = "10"
+	CodeNoDataOfRecord = "ResourceNotFound.NoDataOfRecord"
 )

@@ -37,6 +37,36 @@ func TestFormatSubdomain(t *testing.T) {
 	}
 }
 
+func TestNormalizeName(t *testing.T) {
+	cases := []struct {
+		name, expected string
+	}{
+		{"", "@"},
+		{"@", "@"},
+		{"example.com.", "example.com"},
+		{"www.example.com.", "www.example.com"},
+	}
+	for _, test := range cases {
+		assert.Equal(t, test.expected, normalizeName(test.name))
+	}
+}
+
+func TestNormalizeSubdomain(t *testing.T) {
+	cases := []struct {
+		domain, name, expected string
+	}{
+		{"example.com", "", "@"},
+		{"example.com", "@", "@"},
+		{"example.com", "example.com.", "@"},
+		{"example.com", "www.example.com.", "www"},
+		{"example.com", "www", "www"},
+		{"example.com", "myexample.com", "myexample.com"},
+	}
+	for _, test := range cases {
+		assert.Equal(t, test.expected, normalizeSubdomain(test.domain, test.name))
+	}
+}
+
 func TestFormatTTL(t *testing.T) {
 	cases := []struct {
 		ttl      time.Duration

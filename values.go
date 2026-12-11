@@ -15,6 +15,9 @@ import (
 type Values map[string]string
 
 // toValues converts an value to JSON, and then converts JSON to values.
+// Deprecated: it is no longer used by Client.newRequest, which marshals the
+// request directly. It is kept only for backward compatibility with callers
+// that still use Values.
 func toValues(v interface{}) (vs Values, err error) {
 	data, err := json.Marshal(v)
 	if err != nil {
