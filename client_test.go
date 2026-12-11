@@ -7,7 +7,10 @@ package dnspodcn
 import (
 	"context"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -26,7 +29,25 @@ func TestNewClient(t *testing.T) {
 		assert.Equal(t, test.secretId, c.SecretId)
 		assert.Equal(t, test.secretKey, c.SecretKey)
 		assert.Equal(t, apiBaseURL, c.BaseURL)
+		require.NotNil(t, c.HTTPClient)
+		assert.Equal(t, 30*time.Second, c.HTTPClient.Timeout)
 	}
+}
+
+func TestDoHTTPStatusError(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadGateway)
+		_, _ = w.Write([]byte("bad gateway"))
+	}))
+	defer server.Close()
+
+	c := NewClient("id", "key")
+	c.BaseURL = server.URL
+
+	_, err := c.DescribeRecordList(context.Background(), NewDescribeRecordListRequest("example.com"))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "HTTP 502")
+	assert.Contains(t, err.Error(), "bad gateway")
 }
 
 func TestNewRequestIntFields(t *testing.T) {

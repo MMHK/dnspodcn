@@ -38,15 +38,19 @@ type Client struct {
 	BaseURL string
 	// Region is the API region, e.g., ap-guangzhou, ap-shanghai, ap-beijing.
 	Region string
+	// HTTPClient is the HTTP client used for API requests. If nil, a default
+	// client with a 30-second timeout is used.
+	HTTPClient *http.Client
 }
 
 // NewClient returns a client with the given secret ID, secret key and default settings.
 func NewClient(secretId, secretKey string) *Client {
 	return &Client{
-		SecretId:  secretId,
-		SecretKey: secretKey,
-		BaseURL:   apiBaseURL,
-		Region:    "",
+		SecretId:   secretId,
+		SecretKey:  secretKey,
+		BaseURL:    apiBaseURL,
+		Region:     "",
+		HTTPClient: &http.Client{Timeout: 30 * time.Second},
 	}
 }
 
@@ -142,7 +146,11 @@ func (c *Client) Do(ctx context.Context, req Request, resp Response) error {
 		return err
 	}
 
-	result, err := http.DefaultClient.Do(httpReq)
+	httpClient := c.HTTPClient
+	if httpClient == nil {
+		httpClient = &http.Client{Timeout: 30 * time.Second}
+	}
+	result, err := httpClient.Do(httpReq)
 	if err != nil {
 		return err
 	}
@@ -151,6 +159,13 @@ func (c *Client) Do(ctx context.Context, req Request, resp Response) error {
 	body, err := io.ReadAll(result.Body)
 	if err != nil {
 		return err
+	}
+	if result.StatusCode >= http.StatusBadRequest {
+		snippet := strings.TrimSpace(string(body))
+		if len(snippet) > 512 {
+			snippet = snippet[:512] + "..."
+		}
+		return fmt.Errorf("dnspod API HTTP %d: %s", result.StatusCode, snippet)
 	}
 
 	// API 3.0 wraps the payload in a "Response" envelope. Fall back to the

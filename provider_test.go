@@ -29,15 +29,18 @@ func writeAPIResponse(w http.ResponseWriter, payload interface{}) {
 
 func TestGetRecordsPagination(t *testing.T) {
 	var offsets []int
+	var recordLines []string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
-			Offset int `json:"Offset"`
+			Offset     int    `json:"Offset"`
+			RecordLine string `json:"RecordLine"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
 		offsets = append(offsets, req.Offset)
+		recordLines = append(recordLines, req.RecordLine)
 
 		var records []RecordListItem
 		if req.Offset == 0 {
@@ -63,6 +66,7 @@ func TestGetRecordsPagination(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, recs, 3001)
 	assert.Equal(t, []int{0, 3000}, offsets)
+	assert.Equal(t, []string{defaultRecordLine, defaultRecordLine}, recordLines)
 }
 
 func TestSetRecordsReplacesRRset(t *testing.T) {
@@ -156,6 +160,60 @@ func TestSetRecordsCreatesWhenEmpty(t *testing.T) {
 	assert.Equal(t, "_acme-challenge", creates[0].SubDomain)
 	assert.Equal(t, "new", creates[0].Value)
 	require.Len(t, recs, 1)
+}
+
+func TestSetRecordsRejectsEmptyNameOrType(t *testing.T) {
+	provider := &Provider{Client: NewClient("id", "key")}
+	cases := []struct {
+		name string
+		rec  libdns.Record
+	}{
+		{"empty name", libdns.RR{Type: "TXT", Data: "x"}},
+		{"empty type", libdns.RR{Name: "_acme-challenge", Data: "x"}},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			_, err := provider.SetRecords(context.Background(), "example.com.", []libdns.Record{test.rec})
+			require.Error(t, err)
+		})
+	}
+}
+
+func TestSetRecordsPreservesTTLWhenUnspecified(t *testing.T) {
+	var update UpdateRecordRequest
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Header.Get("X-TC-Action") {
+		case "DescribeRecordList":
+			writeAPIResponse(w, map[string]interface{}{
+				"RequestId":       "req",
+				"RecordCountInfo": RecordCountInfo{TotalCount: 1},
+				"RecordList": []RecordListItem{
+					{RecordId: 1, Name: "_acme-challenge", Type: "TXT", Value: "old", TTL: 600, Line: defaultRecordLine},
+				},
+			})
+		case "ModifyRecord":
+			if err := json.NewDecoder(r.Body).Decode(&update); err != nil {
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+			writeAPIResponse(w, map[string]interface{}{"RequestId": "req", "RecordId": 1})
+		default:
+			http.Error(w, "unexpected action", http.StatusBadRequest)
+		}
+	}))
+	defer server.Close()
+
+	client := NewClient("id", "key")
+	client.BaseURL = server.URL
+	provider := &Provider{Client: client}
+
+	recs, err := provider.SetRecords(context.Background(), "example.com.", []libdns.Record{
+		libdns.TXT{Name: "_acme-challenge", Text: "new"},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 600, update.TTL)
+	require.Len(t, recs, 1)
+	assert.Equal(t, 600*time.Second, recs[0].RR().TTL)
 }
 
 func TestDoNullResponse(t *testing.T) {

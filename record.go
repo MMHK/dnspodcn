@@ -56,37 +56,6 @@ type CreateRecordResponse struct {
 	RecordId int `json:"RecordId"` // 記錄 ID
 }
 
-// RecordResponse contains the infomation of DNS record field.
-type RecordResponse struct {
-	ID      string `json:"id"`
-	Type    string `json:"type"`
-	Name    string `json:"name"`
-	Status  string `json:"status"`
-	Line    string `json:"line"`
-	LineID  string `json:"line_id"`
-	TTL     string `json:"ttl"`
-	Value   string `json:"value"`
-	Weight  string `json:"weight"`
-	MX      string `json:"mx"`
-	Enabled string `json:"enabled"`
-	Remark  string `json:"remark"`
-}
-
-func (resp RecordResponse) libdnsRecord() libdns.Record {
-	ttl, _ := strconv.Atoi(resp.TTL)
-	mx, _ := strconv.Atoi(resp.MX)
-	rr := libdns.RR{
-		Name: normalizeName(resp.Name),
-		Type: strings.ToUpper(resp.Type),
-		TTL:  time.Duration(ttl) * time.Second,
-		Data: resp.Value,
-	}
-	if rr.Type == "MX" || rr.Type == "HTTPS" || rr.Type == "SVCB" {
-		rr.Data = fmt.Sprintf("%d %s", mx, resp.Value)
-	}
-	return rrToRecord(rr)
-}
-
 // DescribeRecordListRequest is a request for describing DNS record list.
 type DescribeRecordListRequest struct {
 	BasicRequest

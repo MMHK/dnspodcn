@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/libdns/libdns"
 )
@@ -55,10 +56,11 @@ func (p *Provider) listRecords(ctx context.Context, domain, subdomain, recordTyp
 	return result, nil
 }
 
-// GetRecords returns all the records in the DNS zone.
+// GetRecords returns all records in the DNS zone on the default record line.
+// ISP-specific record lines are not supported by this provider.
 func (p *Provider) GetRecords(ctx context.Context, zone string) ([]libdns.Record, error) {
 	domain := formatDomain(zone)
-	items, err := p.listRecords(ctx, domain, "", "", "")
+	items, err := p.listRecords(ctx, domain, "", "", defaultRecordLine)
 	if err != nil {
 		return nil, err
 	}
@@ -112,6 +114,12 @@ func (p *Provider) SetRecords(ctx context.Context, zone string, recs []libdns.Re
 	var order []recordSet
 	for _, rec := range recs {
 		rr := rec.RR()
+		if rr.Name == "" {
+			return nil, fmt.Errorf("record name is required")
+		}
+		if rr.Type == "" {
+			return nil, fmt.Errorf("record type is required")
+		}
 		key := recordSet{
 			name:       normalizeSubdomain(domain, rr.Name),
 			recordType: strings.ToUpper(rr.Type),
@@ -128,6 +136,10 @@ func (p *Provider) SetRecords(ctx context.Context, zone string, recs []libdns.Re
 		if err != nil {
 			return result, err
 		}
+		existingRRs := make([]libdns.RR, len(existing))
+		for i := range existing {
+			existingRRs[i] = existing[i].libdnsRecord().RR()
+		}
 		used := make([]bool, len(existing))
 
 		for _, rr := range groups[key] {
@@ -136,8 +148,8 @@ func (p *Provider) SetRecords(ctx context.Context, zone string, recs []libdns.Re
 
 			// Prefer reusing a record that already has the requested value.
 			match := -1
-			for i, item := range existing {
-				if !used[i] && rrValuesEqual(item.libdnsRecord().RR(), rr) {
+			for i := range existing {
+				if !used[i] && rrValuesEqual(existingRRs[i], rr) {
 					match = i
 					break
 				}
@@ -162,13 +174,19 @@ func (p *Provider) SetRecords(ctx context.Context, zone string, recs []libdns.Re
 			} else {
 				used[match] = true
 				item := existing[match]
-				sameValue := rrValuesEqual(item.libdnsRecord().RR(), rr)
+				sameValue := rrValuesEqual(existingRRs[match], rr)
 				sameTTL := rr.TTL == 0 || ttl == item.TTL
 				if !sameValue || !sameTTL {
+					updateTTL := ttl
+					if rr.TTL == 0 {
+						// TTL 0 means unspecified; keep the existing TTL
+						// instead of letting the API reset it to its default.
+						updateTTL = item.TTL
+					}
 					updateReq := NewUpdateRecordRequest(domain, item.RecordId, key.recordType, value)
 					updateReq.SubDomain = key.name
 					updateReq.MX = mx
-					updateReq.TTL = ttl
+					updateReq.TTL = updateTTL
 					// Preserve the existing line and metadata instead of
 					// resetting them to the client defaults.
 					updateReq.RecordLine = item.Line
@@ -180,6 +198,9 @@ func (p *Provider) SetRecords(ctx context.Context, zone string, recs []libdns.Re
 						return result, err
 					}
 				}
+			}
+			if rr.TTL == 0 && match != -1 {
+				rr.TTL = time.Duration(existing[match].TTL) * time.Second
 			}
 			rr.Name = key.name
 			result = append(result, rrToRecord(rr))

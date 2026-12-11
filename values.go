@@ -52,7 +52,6 @@ func (vs Values) Encode() string {
 	for key := range vs {
 		keys = append(keys, key)
 	}
-	url.Values{}.Encode()
 	sort.Strings(keys)
 	var buf strings.Builder
 	for _, key := range keys {
