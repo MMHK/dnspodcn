@@ -7,10 +7,15 @@
 
 `dnspodcn` 是 [DNSPod](https://cloud.tencent.com/document/api/1427/56194) API 3.0 的 Go SDK。其中 `Provider` 实现了 [libdns](https://github.com/libdns/libdns/) 接口。
 
+> **Legacy 版本線（v1.1.0）**：此分支使用 libdns v0，只適用於 Caddy `v2.8.x`–`v2.9.x`。
+> 新專案請使用 `v1.2.0+`（libdns v1，支援 Caddy `v2.10.2+`）。
+
 ## 安裝
 
+Legacy 版本請明確指定 tag：
+
 ```shell
-go get -u github.com/mmhk/dnspodcn
+go get github.com/mmhk/dnspodcn@v1.1.0
 ```
 
 ## 使用
