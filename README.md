@@ -14,6 +14,42 @@
 
 > `v1.2.0` 起 `Provider` 已改為 libdns v1 介面。仍使用 libdns v0 `Record` struct API 的舊程式需要調整。
 
+> 作為 Caddy plugin 使用時，Go 版本需求由 Caddy 決定，而不是 SDK 的 `go 1.21`。例如 Caddy `v2.11.5+` 需要 Go `1.26.0+`。
+
+## Caddy 支援範圍
+
+`Provider` 使用 libdns `v1.1.1`，可作為 `caddy-dnspodcn` 的底層。以下是 2026-12-11 以 `scripts/check-caddy-compat.ps1` 實測的**編譯／依賴相容矩陣**：
+
+| Caddy 版本 | Caddy Go 需求 | Caddy 內建 libdns | 結果 | 說明 |
+|---|---|---|---|---|
+| `v2.11.5`–`v2.11.9` | `1.26.0+` | `v1.1.1` | ✅ 建議 | 目前目標版本 |
+| `v2.11.0`–`v2.11.4` | `1.25.x` | `v1.1.1` | ✅ | 可用 |
+| `v2.10.1`–`v2.10.2` | `1.25` | `v1.1.0` | ✅ | 建議最低支援 |
+| `v2.10.0` | `1.24` | `v1.0.0-beta.1` | ⚠️ | 可被 MVS 升級至 v1.1.1 後編譯，但不建議依賴 beta |
+| `v2.9.x` 及更早 | `1.22.3` | `v0.2.2` | ❌ | certmagic 仍使用 libdns v0 struct API，與 v1 不相容 |
+
+結論：
+
+- **建議最低版本：Caddy `v2.10.1`**。
+- **目標版本：Caddy `v2.11.9` + libdns `v1.1.1`**。
+- **不支援 Caddy `v2.9.x` 及更早**。
+- Caddy 內建 libdns 版本較舊時，Go 的 MVS 會選用本 SDK 要求的 `v1.1.1`；仍建議使用上表標示 ✅ 的版本。
+
+使用 `xcaddy` 建置範例：
+
+```shell
+xcaddy build v2.11.9 \
+  --with github.com/mmhk/caddy-dnspodcn
+```
+
+> 上述矩陣只驗證 Caddy 標準模組 + 本 SDK Provider 的編譯與依賴解析，不代表 Caddy runtime 或 ACME DNS-01 流程測試；正式驗證仍應以 `xcaddy build` 與實際 ACME 流程為準。
+
+重跑 probe：
+
+```powershell
+pwsh -File scripts/check-caddy-compat.ps1
+```
+
 ## 安裝
 
 ```shell
