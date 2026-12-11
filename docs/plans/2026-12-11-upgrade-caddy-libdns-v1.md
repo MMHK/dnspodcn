@@ -394,7 +394,7 @@ replace github.com/mmhk/dnspodcn => ../dnspodcn
 | 11 | 更新 README（版本、建置、JSON 範例） | `caddy-dnspodcn/README.md` | ✅ |
 | 12 | `go mod tidy`、build/test/vet/gofmt | `caddy-dnspodcn` | ✅ |
 | 13 | `xcaddy build v2.11.9` + Docker `list-modules` / `validate` / runtime 驗證 | 臨時目錄 | ✅ |
-| 14 | 發佈順序：先 tag `dnspodcn`，再更新 plugin 依賴 | GitHub / git tag | ⬜ |
+| 14 | 發佈順序：先 tag `dnspodcn`，再更新 plugin 依賴 | GitHub / git tag | ✅ |
 | 15 | Caddy 支援版本矩陣 probe（`scripts/check-caddy-compat.ps1`） | `scripts/` | ✅ |
 
 ---
@@ -442,6 +442,13 @@ replace github.com/mmhk/dnspodcn => ../dnspodcn
   - `caddy run` 後 HTTP 回應 `200 ok`。
 
 最終驗證：`go test -count=1 ./...`、`go vet ./...`、`gofmt -l -s .`、`go build ./...` 全部通過。
+
+發佈結果（2026-12-12）：
+
+- `dnspodcn`：master `4fd8c47`，已推送 tag `v1.2.0`；`go list -m github.com/mmhk/dnspodcn@v1.2.0` 可解析。
+- `caddy-dnspodcn`：master `9f508e5`，已推送 tag `v1.2.0`。
+- plugin 已移除 `replace`，`go.mod` 依賴 `github.com/mmhk/dnspodcn v1.2.0`。
+- 以 tagged dependency 重新 `xcaddy build v2.11.9`，並在 Docker 重跑 `list-modules`、Caddyfile/JSON `validate`、HTTP `200 ok`，全部通過。
 
 ---
 
