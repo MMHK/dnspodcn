@@ -7,16 +7,16 @@
 
 `dnspodcn` 是 [DNSPod](https://cloud.tencent.com/document/api/1427/56194) API 3.0 的 Go SDK。其中 `Provider` 实现了 [libdns](https://github.com/libdns/libdns/) **v1** 接口。
 
-## 版本需求
+## 版本需求（v1.2.0+）
 
 - Go `1.21+`
 - libdns `v1.1.1`
 
-> `v1.2.0` 起 `Provider` 已改為 libdns v1 介面。仍使用 libdns v0 `Record` struct API 的舊程式需要調整。
+> `v1.2.0` 起 `Provider` 已改為 libdns v1 介面。仍使用 libdns v0 `Record` struct API 的舊程式需要調整，或改用下方的 `v1.1.0` legacy 版本。
 
 > 作為 Caddy plugin 使用時，Go 版本需求由 Caddy 決定，而不是 SDK 的 `go 1.21`。例如 Caddy `v2.11.5+` 需要 Go `1.26.0+`。
 
-## Caddy 支援範圍
+## Caddy 支援範圍（v1.2.0+）
 
 `Provider` 使用 libdns `v1.1.1`，可作為 `caddy-dnspodcn` 的底層。以下是 2026-12-11 以 `scripts/check-caddy-compat.ps1` 實測的**編譯／依賴相容矩陣**：
 
@@ -27,13 +27,13 @@
 | `v2.10.2` | `1.25` | `v1.1.0` | ✅ | 建議最低支援 |
 | `v2.10.1` | `1.25` | `v1.1.0` | ❌ | Docker runtime 在 provisioning 階段 panic（Caddy 自身 cleanup 問題） |
 | `v2.10.0` | `1.24` | `v1.0.0-beta.1` | ⚠️ | 可被 MVS 升級至 v1.1.1 後編譯，但不建議依賴 beta |
-| `v2.9.x` 及更早 | `1.22.3` | `v0.2.2` | ❌ | certmagic 仍使用 libdns v0 struct API，與 v1 不相容 |
+| `v2.9.x` 及更早 | `1.22.3` | `v0.2.2` | ❌ | v1.2.0 不相容；請改用 legacy `v1.1.0` |
 
 結論：
 
 - **建議最低版本：Caddy `v2.10.2`**。
 - **目標版本：Caddy `v2.11.9` + libdns `v1.1.1`**。
-- **不支援 Caddy `v2.9.x` 及更早**。
+- **v1.2.0 不支援 Caddy `v2.9.x` 及更早**；舊 Caddy 請使用 legacy `v1.1.0`。
 - Caddy 內建 libdns 版本較舊時，Go 的 MVS 會選用本 SDK 要求的 `v1.1.1`；仍建議使用上表標示 ✅ 的版本。
 
 使用 `xcaddy` 建置範例：
@@ -53,16 +53,36 @@ pwsh -File scripts/check-caddy-compat.ps1
 
 ## 版本線
 
-| Tag | Caddy | libdns | 用途 |
-|---|---|---|---|
-| `v1.1.0` | `v2.8.0`–`v2.9.1` | v0.2.2（legacy） | 舊 Caddy |
-| `v1.2.0` | `v2.10.2`–`v2.11.9` | v1.1.1 | 新 Caddy（建議） |
+| Tag | Caddy | libdns | Go | 用途 |
+|---|---|---|---|---|
+| `v1.1.0` | `v2.8.0`–`v2.9.1` | v0（legacy） | `1.13+` | 舊 Caddy |
+| `v1.2.0` | `v2.10.2`–`v2.11.9` | v1.1.1 | `1.21+` | 新 Caddy（建議） |
 
-Legacy `v1.1.0` 已用 xcaddy + Docker 實測 Caddy `v2.8.0`、`v2.8.4`、`v2.9.0`、`v2.9.1` 的 `list-modules`、Caddyfile `validate` 與 HTTP runtime。舊專案請明確指定：
+> 倉庫舊有的 `v1.1` tag **不是合法的 Go module 版本**（Go 需要 `vMAJOR.MINOR.PATCH`），`go get ...@v1.1` 不會正常解析。請使用 `v1.1.0`。
+
+### v1.1.0 Legacy
+
+`v1.1.0` 是升級 libdns v1 之前的版本，保留給仍在使用舊 Caddy 的專案。
+
+- libdns：`v0.0.0-20200501023120-186724ffc821`（libdns v0，`Record` 是 struct）
+- Caddy：`v2.8.0`–`v2.9.1`
+- Go：`1.13+`
+- `caddy-dnspodcn`：請搭配 `v1.1.0`
+- JSON 設定不保證可用；legacy plugin 建議只使用 Caddyfile
+
+安裝：
 
 ```shell
 go get github.com/mmhk/dnspodcn@v1.1.0
 ```
+
+Legacy 的 `Provider` 使用 libdns v0 API，與本文下方的 `Provider` 範例（libdns v1）不同。舊程式升級到 libdns v1 時，需要把 `Record` struct 欄位改成 `rec.RR()` 與具體型別。
+
+已用 xcaddy + Docker 實測 Caddy `v2.8.0`、`v2.8.4`、`v2.9.0`、`v2.9.1` 的 `list-modules`、Caddyfile `validate` 與 HTTP runtime。
+
+### v1.2.0 Current
+
+目前建議版本。使用 libdns v1，支援 Caddy `v2.10.2`–`v2.11.9`。本文的版本需求、Caddy 支援矩陣與 `Provider` 範例都以這個版本線為準。
 
 ## 安裝
 
@@ -86,7 +106,7 @@ client := dnspodcn.NewClient("SECRET_ID", "SECRET_KEY")
 client.Region = "ap-guangzhou" // 可選：ap-guangzhou, ap-shanghai, ap-beijing
 ```
 
-### 作為 libdns Provider 使用
+### 作為 libdns Provider 使用（v1.2.0+）
 
 ```go
 provider := &dnspodcn.Provider{Client: client}
