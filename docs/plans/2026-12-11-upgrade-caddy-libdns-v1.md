@@ -4,8 +4,8 @@
 
 - 日期：2026-12-11
 - 涉及倉庫：
-  - `F:\TestProject\golang\dnspodcn`（Go SDK，內含 libdns Provider）
-  - `F:\TestProject\golang\caddy-dnspodcn`（Caddy DNS provider module）
+  - `D:\projects\dnspodcn`（Go SDK，內含 libdns Provider）
+  - `caddy-dnspodcn`（Caddy DNS provider module；獨立 repo，不在本 workspace）
 - 目標：讓 `caddy-dnspodcn` 可用 `xcaddy` 編譯進 Caddy v2.11.x，並在 ACME DNS-01 / 記錄管理中正常運作。
 
 ---
@@ -25,7 +25,7 @@ Caddy 從 v2.10 開始改用 **libdns v1**。libdns v1 是破壞性變更：
 |------|----------|------|
 | `caddy-dnspodcn` | Caddy `v2.8.4`、libdns `v0.2.2` | 不能搭配 Caddy v2.10+ / v2.11.x |
 | `dnspodcn` | libdns `v0.0.0-202005...`（pre-1.0） | `Provider` 使用舊 `libdns.Record` struct |
-| 本機 Go | `go1.26.4 windows/amd64` | 可用於 Caddy v2.11.9 |
+| 本機 Go | `go1.26.3 windows/amd64` | 可用於 Caddy v2.11.9 |
 | 基準驗證 | 兩邊 `go build ./...`、`go test ./...` 目前都通過 | 但只對舊依賴成立 |
 
 > 注意：`caddy-dnspodcn/vendor/` 目前是本機舊依賴，且已被 `.gitignore` 忽略。升級時若保留，Go 會優先使用 vendor，導致版本沒有真正更新；驗證前必須移除或重新產生。
@@ -38,11 +38,34 @@ Caddy 從 v2.10 開始改用 **libdns v1**。libdns v1 是破壞性變更：
 |------|----------|------|
 | Caddy | `v2.11.9`（2026-11-05 最新穩定版） | 目前最新穩定版；`go.mod` 要求 Go `1.26.0` |
 | libdns | `v1.1.1` | Caddy v2.11.9 間接使用的 certmagic v0.25.6 即依賴此版本；不用 `v1.2.0-alpha.1` |
-| Go（plugin） | `1.26.0`，toolchain `go1.26.4` | Caddy v2.11.9 要求 |
+| Go（plugin） | `1.26.0`（本機 `go1.26.3`） | Caddy v2.11.9 要求；不建議在 go.mod 固定 toolchain patch 版本 |
 | Go（dnspodcn） | `1.21` 以上（建議 `1.21`） | libdns v1.1.1 最低 Go 1.18；SDK 不需要跟 Caddy 綁到 1.26 |
 | 測試依賴 | `testify` 維持現有 | 不新增依賴 |
 
 `dnspodcn` 是獨立 SDK，不應 import Caddy；Caddy module 只存在於 `caddy-dnspodcn`。這是本次升級的重要邊界。
+
+### 2.1 Caddy 支援版本範圍（2026-12-11 實測）
+
+以 `scripts/check-caddy-compat.ps1` 建立臨時 module，import Caddy 的 `modules/standard` 與一個包裝 `dnspodcn.Provider` 的 libdns provider，對每個 Caddy 版本執行 `go mod tidy` + `go build`。build 會由 MVS 選到 SDK 要求的 libdns 版本（目前 `v1.1.1`）。
+
+| Caddy | Caddy go directive | Caddy 內建 libdns | build 實際 libdns | 結果 |
+|-------|--------------------|-------------------|-------------------|------|
+| `v2.9.1` | `1.22.3` | `v0.2.2` | `v1.1.1`（MVS 升級） | ❌ 編譯失敗 |
+| `v2.10.0` | `1.24` | `v1.0.0-beta.1` | `v1.1.1` | ✅ |
+| `v2.10.1` | `1.25` | `v1.1.0` | `v1.1.1` | ✅ |
+| `v2.10.2` | `1.25` | `v1.1.0` | `v1.1.1` | ✅ |
+| `v2.11.0`–`v2.11.3` | `1.25.0` | `v1.1.1` | `v1.1.1` | ✅ |
+| `v2.11.4` | `1.25.1` | `v1.1.1` | `v1.1.1` | ✅ |
+| `v2.11.5`–`v2.11.9` | `1.26.0` | `v1.1.1` | `v1.1.1` | ✅ |
+
+結論：
+
+- **支援 Caddy `v2.10.0` 以上**；`v2.9.x` 及更早不支援，因為 certmagic 仍使用 libdns v0 的 struct API，會被 MVS 選到 v1.1.1 後編譯失敗。
+- `v2.10.0` 內建 `libdns v1.0.0-beta.1`，雖然實測可被 `v1.1.1` 升級後編譯，但**建議正式最低支援訂在 `v2.10.1`**（libdns `v1.1.0`），降低 beta 依賴風險。
+- `v2.11.5` 起需要 **Go 1.26.0+**；`v2.11.0`–`v2.11.4` 只需 Go `1.25.x`。
+- 本次目標 `Caddy v2.11.9 + libdns v1.1.1` 已實測通過；本機使用 Go `1.26.3`。
+
+> 備註：此 probe 只驗證編譯與依賴解析，不代表 Caddy 執行期功能測試；runtime 驗證仍以 `xcaddy build` 與 ACME 流程為準。
 
 ---
 
@@ -55,6 +78,7 @@ Caddy 從 v2.10 開始改用 **libdns v1**。libdns v1 是破壞性變更：
 3. 修正 libdns v1 造成的編譯錯誤與執行語意問題。
 4. 補齊單元測試、`go vet`、`gofmt`、`go build` 驗證。
 5. 更新 README 的版本需求與建置方式。
+6. 建立 Caddy 版本支援矩陣 probe，確認可用的 Caddy 版本範圍。
 
 ### 本次不做
 
@@ -137,6 +161,7 @@ func recordToRequest(rr libdns.RR) (value string, mx int) {
 - `MX` 的 target 與 preference 要拆開，否則 DNSPod API 會缺 `MX` 欄位。
 - `HTTPS` / `SVCB` 同理，priority 放 `MX`，其餘放 `Value`。
 - 無法解析的型別保留 `libdns.RR`，不要在 Provider 內 panic。
+  - 已知限制：libdns 官方不建議 provider 回傳 raw `RR`；但 `libdns.RR.Parse` 對沒有 `_proto` 前綴的 SVCB 名稱會失敗，因此目前以 `libdns.RR` fallback，並在測試中明確標記。若日後要完全符合建議，需為 SVCB/未知型別定義 provider-specific 型別。
 
 ### 4.3 名稱正規化
 
@@ -171,6 +196,7 @@ func normalizeSubdomain(domain, name string) string {
 #### GetRecords
 
 - 使用 `DescribeRecordList`，**補上分頁**：`Limit=3000`，依 `RecordCountInfo.TotalCount` 迴圈 `Offset`。
+- 只查詢默認線路（`RecordLine=默认`），與 Set/Delete 的範圍一致；分線路（ISP line）不在本次支援範圍。
 - 每筆轉成 `libdns.Record`（盡量具體型別）。
 - 不再回傳 `ID` 欄位。
 
@@ -202,8 +228,9 @@ libdns v1 要求：對每個 `(name, type)`，輸出 zone 中該 RRset 只能有
 libdns v1 要求「精確匹配才刪除」，且允許 `Type`、`TTL`、`Value` 留空作為 wildcard：
 
 - 以 `rr.Name`、`rr.Type` 查詢候選記錄。
+- `rr.Name` 必填；空值直接回傳錯誤（libdns v1 規範）。
 - 比對：
-  - Name：非空才比對（正規化後）。
+  - Name：必填，正規化後精確比對。
   - Type：非空才比對（轉大寫）。
   - Value：非空才比對（MX/HTTPS 需組成含 priority 的完整 Data 再比）。
   - TTL：非 0 才比對（秒）。
@@ -233,7 +260,7 @@ payloadBytes, err := json.Marshal(req)
 - API 本來就要求 int 以 JSON number 傳送，這才是正確 wire 格式。
 - 不需要保留 `toValues` 的 `map[string]string` 中介。
 
-**風險**：AGENTS.md 第 9 條要求「不要默默改變 wire behavior」。目前 int 欄位實際上是「送不出去」，修正後會開始送出 number。這是必要修復，但必須經用戶明確同意。若不同意，本次升級無法保證 TTL/RecordId/MX 正常，只能標記為已知限制。
+**風險**：專案規則要求「不要默默改變 wire behavior」。目前 int 欄位實際上是「送不出去」，修正後會開始送出 number。這是必要修復，但必須經用戶明確同意。若不同意，本次升級無法保證 TTL/RecordId/MX 正常，只能標記為已知限制。
 
 ---
 
@@ -331,7 +358,6 @@ var (
 module github.com/mmhk/caddy-dnspodcn
 
 go 1.26.0
-toolchain go1.26.4
 
 require (
     github.com/caddyserver/caddy/v2 v2.11.9
@@ -369,6 +395,7 @@ replace github.com/mmhk/dnspodcn => ../dnspodcn
 | 12 | 移除舊 vendor、`go mod tidy`、build/test/vet/gofmt | `caddy-dnspodcn` | 🔄 |
 | 13 | `xcaddy build v2.11.9 --with ...` 驗證 | 臨時目錄 | ⬜ |
 | 14 | 發佈順序：先 tag `dnspodcn`，再更新 plugin 依賴 | GitHub / git tag | ⬜ |
+| 15 | Caddy 支援版本矩陣 probe（`scripts/check-caddy-compat.ps1`） | `scripts/` | ✅ |
 
 ---
 
@@ -391,6 +418,18 @@ replace github.com/mmhk/dnspodcn => ../dnspodcn
 
 最終驗證：`go test -count=1 ./...`、`go vet ./...`、`gofmt -d -s .`、`go build ./...` 全部通過。
 
+第三輪 review（DeepSeek V4.1 Flash sub-agent + 人工複核）發現並修正：
+
+- `Client` 新增可設定的 `HTTPClient`（預設 30s timeout），不再使用無 timeout 的 `http.DefaultClient`。
+- `Client.Do` 檢查 HTTP status；4xx/5xx 回傳含 status 與 body 摘要的錯誤，不再誤當 JSON 解析。
+- `GetRecords` 改為只查默認線路，與 `SetRecords` / `DeleteRecords` 的範圍一致。
+- `SetRecords` 驗證 Name/Type 必填，避免空值造成跨型別大量刪除；更新時若 TTL 為 0 則保留既有 TTL。
+- `SetRecords` 預先計算既有記錄的 RR，避免迴圈內重複轉換。
+- 新增測試：HTTP 502、空 Name/Type、TTL 保留、GetRecords 默認線路、pagination 線路參數。
+- 新增 `scripts/check-caddy-compat.ps1`，產出 Caddy `v2.10.0+` 支援矩陣；`v2.9.x` 確認不相容。
+
+最終驗證：`go test -count=1 ./...`、`go vet ./...`、`gofmt -l -s .`、`go build ./...` 全部通過。
+
 ---
 
 ## 7. 測試計畫
@@ -410,11 +449,19 @@ replace github.com/mmhk/dnspodcn => ../dnspodcn
    - 一般 A/CNAME 不改動
 3. `DeleteRecords` 匹配規則（純 helper）：
    - Name/Type/Value/TTL wildcard 行為
+   - 空 Name 回錯誤
    - 多筆同名同型不再報錯
-4. `newRequest` payload：
+4. `newRequest` / `Do`：
    - `TTL=600`、`RecordId=123` 時 body 含 JSON number，且不報錯
+   - HTTP 4xx/5xx 回傳含 status 的錯誤
+   - 預設 `HTTPClient` 有 timeout
 5. 名稱正規化：
    - `""`、`"@"`、`"example.com."`、`"www.example.com."` 的結果
+6. `SetRecords` 防護與 TTL：
+   - 空 Name / 空 Type 不發出 API 請求
+   - 輸入 TTL=0 更新時保留既有 TTL
+7. `GetRecords`：
+   - 只查默認線路，且分頁請求都帶 `RecordLine=默认`
 
 ### `caddy-dnspodcn`
 
@@ -441,6 +488,9 @@ go build ./...
 
 # 用本機 module 編 Caddy
 xcaddy build v2.11.9 --with github.com/mmhk/caddy-dnspodcn=../caddy-dnspodcn
+
+# Caddy 版本支援矩陣（需要網路；會建立臨時 module 並 go build）
+pwsh -File scripts/check-caddy-compat.ps1
 ```
 
 若 `xcaddy` 不可用，至少以 `go build` + `go list -m all` 確認：
@@ -460,7 +510,7 @@ xcaddy build v2.11.9 --with github.com/mmhk/caddy-dnspodcn=../caddy-dnspodcn
 | MX/HTTPS/SVCB 的 priority 在獨立 `MX` 欄位 | 記錄內容錯誤 | 轉換時拆/合併；補單元測試 |
 | SetRecords 非 atomic | 中途失敗可能部分變更 | 文件註明；錯誤時回傳已處理結果 |
 | int 欄位 wire 行為改變 | 需用戶確認 | 明確標示為 bug fix；取得同意後才改 |
-| Caddy v2.11.9 要求 Go 1.26 | CI / 建置環境需升級 | 更新 `.travis.yml` / 文件；本機已是 1.26.4 |
+| Caddy v2.11.9 要求 Go 1.26 | CI / 建置環境需升級 | 更新 `.travis.yml` / 文件；本機已是 1.26.3 |
 | 舊 `vendor/` 被優先使用 | 看似升級但仍編舊版 | 驗證前移除或重新 vendor；不提交 vendor |
 | `go.mod` 的 `replace` 忘記移除 | 發佈後建置失敗 | 發佈前檢查 `go.mod` |
 | DNSPod API 無 batch / rate limit | 大量記錄操作較慢 | 本次先保證正確性；retry 列後續 |
@@ -492,4 +542,6 @@ xcaddy build v2.11.9 --with github.com/mmhk/caddy-dnspodcn=../caddy-dnspodcn
 1. **目標版本**：Caddy `v2.11.9` + libdns `v1.1.1`。
 2. **int 編碼修正**：同意修正 `client.go` 的 `newRequest`，讓 `TTL`/`RecordId`/`MX` 以 JSON number 正常送出。
 3. **實作範圍**：`dnspodcn` + `caddy-dnspodcn` 一起改。
-4. **發佈方式**：`dnspodcn` 升級完成後開 `v1.2.0` tag（倉庫已有 `v1.1` 指向舊版；`v0.1.0` 會低於現有版本，`@latest` 仍會選到舊版），plugin 依賴正式版本；開發期可暫用 `replace`。最終 plugin 版本另訂。
+4. **發佈方式**：`dnspodcn` 升級完成後開 `v1.2.0` tag，plugin 依賴正式版本；開發期可暫用 `replace`。最終 plugin 版本另訂。
+5. **Tag 注意事項（2026-12-11 實測）**：倉庫現有的 `v1.1` **不是合法的 Go module tag**（需要 `vMAJOR.MINOR.PATCH`）。`go list -m github.com/mmhk/dnspodcn@latest` 目前解析到 master 的 pseudo-version，而不是 `v1.1`。因此 `v1.2.0` 會是第一個有效的 release tag；發佈後需用 `go list -m -versions` 確認版本可見。
+6. **語意化版本**：本次 Provider API 是 breaking change（libdns `Record` struct → interface）。嚴格 semver 應為 `v2.0.0`，但 Go module path 沒有 `/v2`；本次採 `v1.2.0` 並在 release notes 明確標示 breaking change，後續若要正式 v2 需改 module path。

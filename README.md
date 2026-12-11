@@ -5,7 +5,14 @@
 [![Go Report Card](https://goreportcard.com/badge/github.com/mmhk/dnspodcn?style=for-the-badge)](https://goreportcard.com/report/github.com/mmhk/dnspodcn)
 [![Release](https://img.shields.io/github/release/mmhk/dnspodcn.svg?style=for-the-badge)](https://github.com/mmhk/dnspodcn/releases)
 
-`dnspodcn` 是 [DNSPod](https://cloud.tencent.com/document/api/1427/56194) API 3.0 的 Go SDK。其中 `Provider` 实现了 [libdns](https://github.com/libdns/libdns/) 接口。
+`dnspodcn` 是 [DNSPod](https://cloud.tencent.com/document/api/1427/56194) API 3.0 的 Go SDK。其中 `Provider` 实现了 [libdns](https://github.com/libdns/libdns/) **v1** 接口。
+
+## 版本需求
+
+- Go `1.21+`
+- libdns `v1.1.1`
+
+> `v1.2.0` 起 `Provider` 已改為 libdns v1 介面。仍使用 libdns v0 `Record` struct API 的舊程式需要調整。
 
 ## 安裝
 
@@ -29,6 +36,18 @@ client := dnspodcn.NewClient("SECRET_ID", "SECRET_KEY")
 client.Region = "ap-guangzhou" // 可選：ap-guangzhou, ap-shanghai, ap-beijing
 ```
 
+### 作為 libdns Provider 使用
+
+```go
+provider := &dnspodcn.Provider{Client: client}
+
+records, err := provider.GetRecords(ctx, "example.com.")
+```
+
+`Provider` 實作 `libdns.RecordGetter`、`RecordAppender`、`RecordSetter`、`RecordDeleter`。記錄名稱是相對於 zone 的名稱，zone root 使用 `"@"`。
+
+> 目前只支援 DNSPod 的默認線路（`默认`）。`GetRecords` 不會回傳 ISP 分線路記錄，`SetRecords` / `DeleteRecords` 也不會修改它們。
+
 ## 認證方式
 
 本 SDK 使用騰訊雲 API 3.0 的 **TC3-HMAC-SHA256** 簽名方法進行身份驗證。詳情請參考 [騰訊雲 API 文檔](https://cloud.tencent.com/document/api/1427/56189)。
@@ -50,7 +69,7 @@ client.Region = "ap-guangzhou" // 可選：ap-guangzhou, ap-shanghai, ap-beijing
 
 | 欄位 | 類型 | 描述 |
 |------|------|------|
-| RecordID | string | 記錄 ID |
+| RecordID | int | 記錄 ID |
 | Value | string | 記錄值 |
 | Status | string | 記錄狀態：ENABLE、DISABLE |
 | UpdatedOn | string | 更新時間 |
