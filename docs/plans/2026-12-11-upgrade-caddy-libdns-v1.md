@@ -388,12 +388,12 @@ replace github.com/mmhk/dnspodcn => ../dnspodcn
 | 5 | 改寫 Get/Append/Set/Delete 為 libdns v1 語意 | `dnspodcn/provider.go` | ✅ |
 | 6 | 補/改 `dnspodcn` 單元測試 | `dnspodcn/*_test.go` | ✅ |
 | 7 | `dnspodcn` 驗證：test / vet / gofmt | `dnspodcn` | ✅ |
-| 8 | `caddy-dnspodcn` go.mod 升 Caddy v2.11.9、libdns v1.1.1 | `caddy-dnspodcn/go.mod` | 🔄 |
-| 9 | 重構 Module 設定與 libdns 轉接 | `caddy-dnspodcn/module.go` | 🔄 |
-| 10 | 更新 module 測試 | `caddy-dnspodcn/module_test.go` | 🔄 |
-| 11 | 更新 README（版本、建置、JSON 範例） | `caddy-dnspodcn/README.md` | 🔄 |
-| 12 | 移除舊 vendor、`go mod tidy`、build/test/vet/gofmt | `caddy-dnspodcn` | 🔄 |
-| 13 | `xcaddy build v2.11.9 --with ...` 驗證 | 臨時目錄 | ⬜ |
+| 8 | `caddy-dnspodcn` go.mod 升 Caddy v2.11.9、libdns v1.1.1 | `caddy-dnspodcn/go.mod` | ✅ |
+| 9 | 重構 Module 設定與 libdns 轉接 | `caddy-dnspodcn/module.go` | ✅ |
+| 10 | 更新 module 測試 | `caddy-dnspodcn/module_test.go` | ✅ |
+| 11 | 更新 README（版本、建置、JSON 範例） | `caddy-dnspodcn/README.md` | ✅ |
+| 12 | `go mod tidy`、build/test/vet/gofmt | `caddy-dnspodcn` | ✅ |
+| 13 | `xcaddy build v2.11.9` + Docker `list-modules` / `validate` / runtime 驗證 | 臨時目錄 | ✅ |
 | 14 | 發佈順序：先 tag `dnspodcn`，再更新 plugin 依賴 | GitHub / git tag | ⬜ |
 | 15 | Caddy 支援版本矩陣 probe（`scripts/check-caddy-compat.ps1`） | `scripts/` | ✅ |
 
@@ -427,6 +427,19 @@ replace github.com/mmhk/dnspodcn => ../dnspodcn
 - `SetRecords` 預先計算既有記錄的 RR，避免迴圈內重複轉換。
 - 新增測試：HTTP 502、空 Name/Type、TTL 保留、GetRecords 默認線路、pagination 線路參數。
 - 新增 `scripts/check-caddy-compat.ps1`，產出 Caddy `v2.10.0+` 支援矩陣；`v2.9.x` 確認不相容。
+
+`caddy-dnspodcn` 重構與驗證：
+
+- Module 改為顯式 `SecretID` / `SecretKey` 欄位，`Provision` 建立 `dnspodcn.Provider`；JSON 設定不再依賴嵌入的 nil Client。
+- `CaddyModule().New` 回傳 `new(Module)`；補齊 libdns v1 interface guards。
+- `GetRecords` / `SetRecords` 委派 Provider；`AppendRecords` / `DeleteRecords` 以 `rec.RR()` 判斷 `_acme-challenge`，並用 wildcard DeleteRecords 清理同名殘留。
+- `go.mod` 升至 Caddy `v2.11.9`、libdns `v1.1.1`；開發期使用 `replace => ../dnspodcn`。
+- `go test` / `go vet` / `gofmt` / `go build` 全部通過。
+- `xcaddy build v2.11.9 --with github.com/mmhk/caddy-dnspodcn=. --replace github.com/mmhk/dnspodcn=...` 成功。
+- Docker（`debian:bookworm-slim`）驗證：
+  - `caddy list-modules` 可見 `dns.providers.dnspodcn`。
+  - Caddyfile 與 JSON 設定 `caddy validate` 皆通過。
+  - `caddy run` 後 HTTP 回應 `200 ok`。
 
 最終驗證：`go test -count=1 ./...`、`go vet ./...`、`gofmt -l -s .`、`go build ./...` 全部通過。
 
@@ -486,11 +499,25 @@ go vet ./...
 gofmt -d -s .
 go build ./...
 
-# 用本機 module 編 Caddy
-xcaddy build v2.11.9 --with github.com/mmhk/caddy-dnspodcn=../caddy-dnspodcn
+# 用本機 module 編 Caddy（plugin 的 go.mod 仍有 replace 時需一併指定）
+xcaddy build v2.11.9 \
+  --with github.com/mmhk/caddy-dnspodcn=../caddy-dnspodcn \
+  --replace github.com/mmhk/dnspodcn=../dnspodcn
 
 # Caddy 版本支援矩陣（需要網路；會建立臨時 module 並 go build）
 pwsh -File scripts/check-caddy-compat.ps1
+
+# Docker runtime 驗證（Linux binary）
+GOOS=linux GOARCH=amd64 xcaddy build v2.11.9 \
+  --with github.com/mmhk/caddy-dnspodcn=../caddy-dnspodcn \
+  --replace github.com/mmhk/dnspodcn=../dnspodcn \
+  --output caddy-linux-amd64
+
+docker run --rm -v "$PWD:/data" debian:bookworm-slim \
+  /data/caddy-linux-amd64 list-modules | grep dnspodcn
+
+docker run --rm -v "$PWD:/data" debian:bookworm-slim \
+  /data/caddy-linux-amd64 validate --config /data/Caddyfile --adapter caddyfile
 ```
 
 若 `xcaddy` 不可用，至少以 `go build` + `go list -m all` 確認：
